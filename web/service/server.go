@@ -546,7 +546,7 @@ func fetchXrayVersionManifest() (*xrayVersionManifest, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("Xray version manifest returned status %d: %s", resp.StatusCode, resp.Status)
+		return nil, fmt.Errorf("xray version manifest returned status %d: %s", resp.StatusCode, resp.Status)
 	}
 
 	var manifest xrayVersionManifest
@@ -554,25 +554,25 @@ func fetchXrayVersionManifest() (*xrayVersionManifest, error) {
 		return nil, err
 	}
 	if len(manifest.Versions) == 0 {
-		return nil, fmt.Errorf("Xray version manifest contains no versions")
+		return nil, fmt.Errorf("xray version manifest contains no versions")
 	}
 	seen := make(map[string]struct{}, len(manifest.Versions))
 	for i := range manifest.Versions {
 		entry := &manifest.Versions[i]
 		entry.Version = normalizeVersionTag(entry.Version)
 		if _, ok := parseVersionParts(entry.Version); !ok {
-			return nil, fmt.Errorf("Xray version manifest has invalid version %q", entry.Version)
+			return nil, fmt.Errorf("xray version manifest has invalid version %q", entry.Version)
 		}
 		if _, exists := seen[entry.Version]; exists {
-			return nil, fmt.Errorf("Xray version manifest contains duplicate version %q", entry.Version)
+			return nil, fmt.Errorf("xray version manifest contains duplicate version %q", entry.Version)
 		}
 		seen[entry.Version] = struct{}{}
 		if len(entry.Assets) == 0 {
-			return nil, fmt.Errorf("Xray version %s has no assets", entry.Version)
+			return nil, fmt.Errorf("xray version %s has no assets", entry.Version)
 		}
 		for platform, assetURL := range entry.Assets {
 			if strings.TrimSpace(platform) == "" || !strings.HasPrefix(assetURL, "https://") {
-				return nil, fmt.Errorf("Xray version manifest contains invalid asset metadata for %s", entry.Version)
+				return nil, fmt.Errorf("xray version manifest contains invalid asset metadata for %s", entry.Version)
 			}
 		}
 	}
@@ -630,24 +630,6 @@ func xrayPlatformKey() string {
 	return runtime.GOOS + "-" + arch
 }
 
-func (s *ServerService) xrayAsset(version string) (string, error) {
-	manifest, err := fetchXrayVersionManifest()
-	if err != nil {
-		return "", err
-	}
-	version = normalizeVersionTag(version)
-	for _, entry := range manifest.Versions {
-		if normalizeVersionTag(entry.Version) == version {
-			assetURL := entry.Assets[xrayPlatformKey()]
-			if assetURL == "" {
-				return "", fmt.Errorf("Xray version %s has no asset for %s", version, xrayPlatformKey())
-			}
-			return assetURL, nil
-		}
-	}
-	return "", fmt.Errorf("Xray version %s is not in the published version list", version)
-}
-
 func (s *ServerService) UpdateXray(version string) error {
 	manifest, err := fetchXrayVersionManifest()
 	if err != nil {
@@ -661,11 +643,11 @@ func (s *ServerService) UpdateXray(version string) error {
 		}
 	}
 	if selected == nil {
-		return fmt.Errorf("Xray version %s is not in the published version list", version)
+		return fmt.Errorf("xray version %s is not in the published version list", version)
 	}
 	assetURL := selected.Assets[xrayPlatformKey()]
 	if assetURL == "" {
-		return fmt.Errorf("Xray version %s has no asset for %s", version, xrayPlatformKey())
+		return fmt.Errorf("xray version %s has no asset for %s", version, xrayPlatformKey())
 	}
 	binaryPath := os.Getenv("XRAY_BINARY_PATH")
 	if binaryPath == "" {
@@ -700,7 +682,7 @@ func (s *ServerService) UpdateXray(version string) error {
 		if wasRunning {
 			_ = s.xrayService.RestartXray(true)
 		}
-		return fmt.Errorf("Xray asset download failed: %s", resp.Status)
+		return fmt.Errorf("xray asset download failed: %s", resp.Status)
 	}
 	tempPath := binaryPath + ".new"
 	tempFile, err := os.OpenFile(tempPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0755)

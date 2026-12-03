@@ -29,9 +29,6 @@ func runtimeVersion() string {
 	return defaultVersion
 }
 
-//go:embed name
-var name string
-
 // LogLevel represents the logging level for the application.
 type LogLevel string
 

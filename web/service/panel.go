@@ -177,14 +177,6 @@ func fetchPanelVersionManifest() (*panelVersionManifest, error) {
 	return &manifest, nil
 }
 
-func fetchLatestPanelVersion() (string, error) {
-	manifest, err := fetchPanelVersionManifest()
-	if err != nil {
-		return "", err
-	}
-	return manifest.Version, nil
-}
-
 func panelPlatformKey() string {
 	arch := runtime.GOARCH
 	if runtime.GOOS == "linux" {
