@@ -2,6 +2,71 @@
 {{ template "page/head_end" .}}
 
 {{ template "page/body_start" .}}
+<style>
+  #app.login-app {
+    --huzf-accent: #8b7cf6;
+    background: #090b14;
+  }
+  #app.login-app .under,
+  #app.login-app.dark .under {
+    background: radial-gradient(ellipse at 18% 15%, rgba(92, 77, 180, .24), transparent 42%),
+      radial-gradient(ellipse at 85% 82%, rgba(47, 108, 151, .18), transparent 38%), #090b14;
+  }
+  #app.login-app .waves-header,
+  #app.login-app.dark .waves-header {
+    background: transparent;
+  }
+  #app.login-app .waves,
+  #app.login-app .waves-inner-header {
+    display: none;
+  }
+  #app.login-app #login {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid rgba(167, 157, 255, .2);
+    border-radius: 22px;
+    padding: 42px 38px 34px;
+    background: rgba(18, 21, 35, .88);
+    box-shadow: 0 28px 90px rgba(0, 0, 0, .42), 0 0 70px rgba(111, 93, 230, .1);
+    backdrop-filter: blur(18px);
+  }
+  #app.login-app .huzf-brand {
+    margin: 4px 0 26px;
+    color: #f4f2ff;
+    font-size: 22px;
+    font-weight: 750;
+    letter-spacing: .22em;
+    text-align: center;
+  }
+  #app.login-app .huzf-brand small {
+    display: block;
+    margin-top: 8px;
+    color: #9295aa;
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: .2em;
+  }
+  #app.login-app .title {
+    margin-bottom: 1.5rem;
+    color: #f4f2ff;
+    font-size: 1.65rem;
+  }
+  #app.login-app #login .ant-input,
+  #app.login-app #login .ant-input-affix-wrapper {
+    border-color: rgba(171, 168, 205, .2);
+    border-radius: 10px;
+  }
+  #app.login-app .ant-btn-primary-login {
+    border-radius: 10px;
+    background: linear-gradient(100deg, #7868e6, #9a75ef);
+  }
+  #app.login-app .setting-section {
+    padding: 16px;
+  }
+  @media (max-width: 480px) {
+    #app.login-app #login { padding: 38px 24px 28px; }
+  }
+</style>
 <a-layout id="app" v-cloak :class="themeSwitcher.currentTheme + ' login-app'">
   <transition name="list" appear>
     <a-layout-content class="under min-h-0">
@@ -47,6 +112,7 @@
                 <a-button shape="circle" icon="setting"></a-button>
               </a-popover>
             </div>
+            <div class="huzf-brand">HUZF<small>SECURE CONTROL PANEL</small></div>
             <a-row type="flex" justify="center">
               <a-col :style="{ width: '100%' }">
                 <h2 class="title headline zoom">

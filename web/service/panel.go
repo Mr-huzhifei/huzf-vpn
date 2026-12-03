@@ -25,8 +25,16 @@ type PanelService struct{}
 type PanelUpdateInfo struct {
 	CurrentVersion  string `json:"currentVersion"`
 	LatestVersion   string `json:"latestVersion"`
+	DownloadURL     string `json:"downloadUrl"`
 	UpdateAvailable bool   `json:"updateAvailable"`
 }
+
+type panelVersionManifest struct {
+	Version string            `json:"version"`
+	Assets  map[string]string `json:"assets"`
+}
+
+const panelVersionManifestURL = "https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/main/version.json"
 
 func (s *PanelService) RestartPanel(delay time.Duration) error {
 	p, err := os.FindProcess(syscall.Getpid())
@@ -43,16 +51,22 @@ func (s *PanelService) RestartPanel(delay time.Duration) error {
 	return nil
 }
 
-// GetUpdateInfo checks GitHub for the latest 3x-ui release.
+// GetUpdateInfo checks GitHub for the latest huzf release.
 func (s *PanelService) GetUpdateInfo() (*PanelUpdateInfo, error) {
-	latest, err := fetchLatestPanelVersion()
+	manifest, err := fetchPanelVersionManifest()
 	if err != nil {
 		return nil, err
+	}
+	latest := manifest.Version
+	assetURL := manifest.Assets[panelPlatformKey()]
+	if assetURL == "" {
+		return nil, fmt.Errorf("panel version manifest has no asset for %s", panelPlatformKey())
 	}
 	current := config.GetVersion()
 	return &PanelUpdateInfo{
 		CurrentVersion:  current,
 		LatestVersion:   latest,
+		DownloadURL:     assetURL,
 		UpdateAvailable: isNewerVersion(latest, current),
 	}, nil
 }
@@ -63,45 +77,70 @@ func (s *PanelService) StartUpdate() error {
 		return fmt.Errorf("panel web update is supported only on Linux installations")
 	}
 
-	bash, err := exec.LookPath("bash")
-	if err != nil {
-		return fmt.Errorf("bash is required to run the panel updater: %w", err)
-	}
 	curl, err := exec.LookPath("curl")
 	if err != nil {
-		return fmt.Errorf("curl is required to download the panel updater: %w", err)
+		return fmt.Errorf("curl is required to download the panel package: %w", err)
+	}
+	info, err := s.GetUpdateInfo()
+	if err != nil {
+		return err
+	}
+	if !info.UpdateAvailable {
+		return fmt.Errorf("panel is already up to date")
 	}
 
-	mainFolder, serviceFolder := resolveUpdateFolders()
-	updateScript := fmt.Sprintf("set -o pipefail; %s -fLs https://raw.githubusercontent.com/MHSanaei/3x-ui/main/update.sh | %s", shellQuote(curl), shellQuote(bash))
+	mainFolder := resolveUpdateFolders()
+	updateScript := `set -euo pipefail
+curl_bin=$1; asset_url=$2; install_dir=$3; version=$4
+package=$(mktemp); stage=$(mktemp -d); backup=""; stopped=0; completed=0
+cleanup() {
+  status=$?
+  rm -f "$package" "$install_dir/huzf.new" "$install_dir/huzf.sh.new" "$install_dir/VERSION.new" /usr/bin/huzf.new
+  if [ "$completed" -ne 1 ] && [ "$stopped" -eq 1 ]; then
+    cp -a "$backup/." "$install_dir/" 2>/dev/null || true
+    if [ -f "$backup/command" ]; then cp -p "$backup/command" /usr/bin/huzf 2>/dev/null || true; fi
+    if command -v systemctl >/dev/null 2>&1; then systemctl start huzf || true; else rc-service huzf start || true; fi
+  fi
+  rm -rf "$stage" "$backup"
+  exit "$status"
+}
+trap cleanup EXIT
+"$curl_bin" -fLsS "$asset_url" -o "$package"
+tar -xzf "$package" -C "$stage"
+[ -x "$stage/huzf/huzf" ] && [ -f "$stage/huzf/huzf.sh" ] || { echo "Release archive is missing huzf files" >&2; exit 1; }
+mkdir -p "$install_dir"
+backup=$(mktemp -d)
+cp -a "$install_dir/." "$backup/"
+[ ! -f /usr/bin/huzf ] || cp -p /usr/bin/huzf "$backup/command"
+cp "$stage/huzf/huzf" "$install_dir/huzf.new"
+cp "$stage/huzf/huzf.sh" "$install_dir/huzf.sh.new"
+cp "$stage/huzf/huzf.sh" /usr/bin/huzf.new
+printf '%s\n' "$version" > "$install_dir/VERSION.new"
+chmod +x "$install_dir/huzf.new" "$install_dir/huzf.sh.new" /usr/bin/huzf.new
+if command -v systemctl >/dev/null 2>&1; then systemctl stop huzf || true; else rc-service huzf stop || true; fi
+stopped=1
+mv -f "$install_dir/huzf.new" "$install_dir/huzf"
+mv -f "$install_dir/huzf.sh.new" "$install_dir/huzf.sh"
+mv -f /usr/bin/huzf.new /usr/bin/huzf
+mv -f "$install_dir/VERSION.new" "$install_dir/VERSION"
+if command -v systemctl >/dev/null 2>&1; then systemctl start huzf; else rc-service huzf start; fi
+completed=1`
 
 	if systemdRun, err := exec.LookPath("systemd-run"); err == nil {
-		unitName := fmt.Sprintf("x-ui-web-update-%d", time.Now().Unix())
-		cmd := exec.Command(systemdRun,
-			"--unit", unitName,
-			"--setenv", "XUI_MAIN_FOLDER="+mainFolder,
-			"--setenv", "XUI_SERVICE="+serviceFolder,
-			bash, "-lc", updateScript,
-		)
+		unitName := fmt.Sprintf("huzf-web-update-%d", time.Now().Unix())
+		cmd := exec.Command(systemdRun, "--unit", unitName, "/bin/bash", "-c", updateScript, "huzf-update", curl, info.DownloadURL, mainFolder, info.LatestVersion)
 		out, err := cmd.CombinedOutput()
-		if err != nil {
-			output := strings.TrimSpace(string(out))
-			if !strings.Contains(output, "System has not been booted with systemd") &&
-				!strings.Contains(output, "Failed to connect to bus") {
-				return fmt.Errorf("failed to start panel update job: %w: %s", err, output)
-			}
-			logger.Warning("systemd-run is unavailable, falling back to detached update process:", output)
-		} else {
+		if err == nil {
 			logger.Infof("started panel update job via systemd-run unit %s", unitName)
 			return nil
 		}
+		output := strings.TrimSpace(string(out))
+		if !strings.Contains(output, "System has not been booted with systemd") && !strings.Contains(output, "Failed to connect to bus") {
+			return fmt.Errorf("failed to start panel update job: %w: %s", err, output)
+		}
 	}
 
-	cmd := exec.Command(bash, "-lc", updateScript)
-	cmd.Env = append(os.Environ(),
-		"XUI_MAIN_FOLDER="+mainFolder,
-		"XUI_SERVICE="+serviceFolder,
-	)
+	cmd := exec.Command("/bin/bash", "-c", updateScript, "huzf-update", curl, info.DownloadURL, mainFolder, info.LatestVersion)
 	setDetachedProcess(cmd)
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("failed to start panel update job: %w", err)
@@ -113,28 +152,70 @@ func (s *PanelService) StartUpdate() error {
 	return nil
 }
 
-func fetchLatestPanelVersion() (string, error) {
+func fetchPanelVersionManifest() (*panelVersionManifest, error) {
 	client := &http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Get("https://api.github.com/repos/MHSanaei/3x-ui/releases/latest")
+	resp, err := client.Get(panelVersionManifestURL)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("GitHub API returned status %d: %s", resp.StatusCode, resp.Status)
+		return nil, fmt.Errorf("panel version manifest returned status %d: %s", resp.StatusCode, resp.Status)
 	}
 
-	var release Release
-	if err := json.NewDecoder(resp.Body).Decode(&release); err != nil {
-		return "", err
+	var manifest panelVersionManifest
+	if err := json.NewDecoder(resp.Body).Decode(&manifest); err != nil {
+		return nil, err
 	}
-	if release.TagName == "" {
-		return "", fmt.Errorf("latest panel release tag is empty")
+	manifest.Version = normalizeVersionTag(manifest.Version)
+	if _, ok := parseVersionParts(manifest.Version); !ok {
+		return nil, fmt.Errorf("panel version manifest has invalid version %q", manifest.Version)
 	}
-	return release.TagName, nil
+	if len(manifest.Assets) == 0 {
+		return nil, fmt.Errorf("panel version manifest contains no platform assets")
+	}
+	return &manifest, nil
 }
 
-func resolveUpdateFolders() (string, string) {
+func fetchLatestPanelVersion() (string, error) {
+	manifest, err := fetchPanelVersionManifest()
+	if err != nil {
+		return "", err
+	}
+	return manifest.Version, nil
+}
+
+func panelPlatformKey() string {
+	arch := runtime.GOARCH
+	if runtime.GOOS == "linux" {
+		if machine, err := exec.Command("uname", "-m").Output(); err == nil {
+			switch strings.TrimSpace(string(machine)) {
+			case "armv5l":
+				arch = "armv5"
+			case "armv6l":
+				arch = "armv6"
+			case "armv7l":
+				arch = "armv7"
+			}
+		}
+	}
+	if runtime.GOOS == "windows" {
+		return runtime.GOOS + "-" + arch
+	}
+	switch arch {
+	case "arm":
+		if os.Getenv("GOARM") == "5" {
+			arch = "armv5"
+		} else if os.Getenv("GOARM") == "6" {
+			arch = "armv6"
+		} else {
+			arch = "armv7"
+		}
+	}
+	return runtime.GOOS + "-" + arch
+}
+
+func resolveUpdateFolders() string {
 	mainFolder := os.Getenv("XUI_MAIN_FOLDER")
 	if mainFolder == "" {
 		if exePath, err := os.Executable(); err == nil {
@@ -142,14 +223,9 @@ func resolveUpdateFolders() (string, string) {
 		}
 	}
 	if mainFolder == "" {
-		mainFolder = "/usr/local/x-ui"
+		mainFolder = "/usr/local/huzf"
 	}
-
-	serviceFolder := os.Getenv("XUI_SERVICE")
-	if serviceFolder == "" {
-		serviceFolder = "/etc/systemd/system"
-	}
-	return mainFolder, serviceFolder
+	return mainFolder
 }
 
 func isNewerVersion(latest string, current string) bool {

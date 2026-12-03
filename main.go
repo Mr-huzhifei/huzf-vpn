@@ -1,4 +1,4 @@
-// Package main is the entry point for the 3x-ui web panel application.
+// Package main is the entry point for the huzf web panel application.
 // It initializes the database, web server, and handles command-line operations for managing the panel.
 package main
 

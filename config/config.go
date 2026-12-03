@@ -4,8 +4,6 @@ package config
 
 import (
 	_ "embed"
-	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -14,6 +12,22 @@ import (
 
 //go:embed version
 var version string
+
+const defaultVersion = "1.0.0"
+
+func runtimeVersion() string {
+	if executable, err := os.Executable(); err == nil {
+		if data, err := os.ReadFile(filepath.Join(filepath.Dir(executable), "VERSION")); err == nil {
+			if value := strings.TrimSpace(string(data)); value != "" {
+				return value
+			}
+		}
+	}
+	if embedded := strings.TrimSpace(version); embedded != "" {
+		return embedded
+	}
+	return defaultVersion
+}
 
 //go:embed name
 var name string
@@ -32,12 +46,12 @@ const (
 
 // GetVersion returns the version string of the 3x-ui application.
 func GetVersion() string {
-	return strings.TrimSpace(version)
+	return runtimeVersion()
 }
 
 // GetName returns the name of the 3x-ui application.
 func GetName() string {
-	return strings.TrimSpace(name)
+	return "huzf"
 }
 
 // GetLogLevel returns the current logging level based on environment variables or defaults to Info.
@@ -95,9 +109,9 @@ func GetDBFolderPath() string {
 	return "/etc/x-ui"
 }
 
-// GetDBPath returns the full path to the database file.
+// GetDBPath returns the full path to the database file, retaining the legacy filename where present.
 func GetDBPath() string {
-	return fmt.Sprintf("%s/%s.db", GetDBFolderPath(), GetName())
+	return filepath.Join(GetDBFolderPath(), "x-ui.db")
 }
 
 // GetLogFolder returns the path to the log folder based on environment variables or platform defaults.
@@ -110,47 +124,4 @@ func GetLogFolder() string {
 		return filepath.Join(".", "log")
 	}
 	return "/var/log/x-ui"
-}
-
-func copyFile(src, dst string) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-
-	out, err := os.Create(dst)
-	if err != nil {
-		return err
-	}
-	defer out.Close()
-
-	_, err = io.Copy(out, in)
-	if err != nil {
-		return err
-	}
-
-	return out.Sync()
-}
-
-func init() {
-	if runtime.GOOS != "windows" {
-		return
-	}
-	if os.Getenv("XUI_DB_FOLDER") != "" {
-		return
-	}
-	oldDBFolder := "/etc/x-ui"
-	oldDBPath := fmt.Sprintf("%s/%s.db", oldDBFolder, GetName())
-	newDBFolder := GetDBFolderPath()
-	newDBPath := fmt.Sprintf("%s/%s.db", newDBFolder, GetName())
-	_, err := os.Stat(newDBPath)
-	if err == nil {
-		return // new exists
-	}
-	_, err = os.Stat(oldDBPath)
-	if os.IsNotExist(err) {
-		return // old does not exist
-	}
-	_ = copyFile(oldDBPath, newDBPath) // ignore error
 }

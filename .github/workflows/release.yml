@@ -1,23 +1,11 @@
-name: Release 3X-UI
+name: Release huzf
 
 on:
-  workflow_dispatch:
   push:
     branches:
-      - "**"
+      - main
     tags:
       - "v*.*.*"
-    paths:
-      - "**.js"
-      - "**.css"
-      - "**.html"
-      - "**.sh"
-      - "**.go"
-      - "go.mod"
-      - "go.sum"
-      - "x-ui.service.debian"
-      - "x-ui.service.arch"
-      - "x-ui.service.rhel"
   pull_request:
 
 jobs:
@@ -59,6 +47,7 @@ jobs:
         run: go test -race -shuffle=on ./...
 
   build:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: analyze
     permissions:
       contents: write
@@ -82,13 +71,24 @@ jobs:
         with:
           go-version-file: go.mod
           check-latest: true
+      - name: Install jq
+        run: sudo apt-get update && sudo apt-get install -y jq
 
-      - name: Build 3X-UI
+      - name: Validate tag and write panel VERSION
+        run: |
+          if ! [[ "${GITHUB_REF_NAME}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Release tag must be vX.Y.Z" >&2
+            exit 1
+          fi
+          printf '%s\n' "${GITHUB_REF_NAME#v}" > VERSION
+          cp VERSION config/version
+
+      - name: Build huzf
         run: |
           export CGO_ENABLED=1
           export GOOS=linux
           export GOARCH=${{ matrix.platform }}
-          # Use Bootlin prebuilt cross-toolchains (musl 1.2.5 in stable series)
+          # Linux builds use Bootlin musl cross-toolchains.
           case "${{ matrix.platform }}" in
             amd64) BOOTLIN_ARCH="x86-64" ;;
             arm64) BOOTLIN_ARCH="aarch64" ;;
@@ -111,69 +111,40 @@ jobs:
           export CC=$(realpath "$(find "$TOOLCHAIN_DIR/bin" -name '*-gcc.br_real' -type f -executable | head -n1)")
           [ -z "$CC" ] && { echo "No gcc.br_real found in $TOOLCHAIN_DIR/bin" >&2; exit 1; }
           cd -
-          go build -ldflags "-w -s -linkmode external -extldflags '-static'" -o xui-release -v main.go
-          file xui-release
-          ldd xui-release || echo "Static binary confirmed"
+          go build -ldflags "-w -s -linkmode external -extldflags '-static'" -o huzf-release -v main.go
+          file huzf-release
+          ldd huzf-release || echo "Static binary confirmed"
 
-          mkdir x-ui
-          cp xui-release x-ui/
-          cp x-ui.service.debian x-ui/
-          cp x-ui.service.arch x-ui/
-          cp x-ui.service.rhel x-ui/
-          cp x-ui.sh x-ui/
-          mv x-ui/xui-release x-ui/x-ui
-          mkdir x-ui/bin
-          cd x-ui/bin
-
-          # Download dependencies
-          Xray_URL="https://github.com/XTLS/Xray-core/releases/download/v26.4.25/"
-          if [ "${{ matrix.platform }}" == "amd64" ]; then
-            wget -q ${Xray_URL}Xray-linux-64.zip
-            unzip Xray-linux-64.zip
-            rm -f Xray-linux-64.zip
-          elif [ "${{ matrix.platform }}" == "arm64" ]; then
-            wget -q ${Xray_URL}Xray-linux-arm64-v8a.zip
-            unzip Xray-linux-arm64-v8a.zip
-            rm -f Xray-linux-arm64-v8a.zip
-          elif [ "${{ matrix.platform }}" == "armv7" ]; then
-            wget -q ${Xray_URL}Xray-linux-arm32-v7a.zip
-            unzip Xray-linux-arm32-v7a.zip
-            rm -f Xray-linux-arm32-v7a.zip
-          elif [ "${{ matrix.platform }}" == "armv6" ]; then
-            wget -q ${Xray_URL}Xray-linux-arm32-v6.zip
-            unzip Xray-linux-arm32-v6.zip
-            rm -f Xray-linux-arm32-v6.zip
-          elif [ "${{ matrix.platform }}" == "386" ]; then
-            wget -q ${Xray_URL}Xray-linux-32.zip
-            unzip Xray-linux-32.zip
-            rm -f Xray-linux-32.zip
-          elif [ "${{ matrix.platform }}" == "armv5" ]; then
-            wget -q ${Xray_URL}Xray-linux-arm32-v5.zip
-            unzip Xray-linux-arm32-v5.zip
-            rm -f Xray-linux-arm32-v5.zip
-          elif [ "${{ matrix.platform }}" == "s390x" ]; then
-            wget -q ${Xray_URL}Xray-linux-s390x.zip
-            unzip Xray-linux-s390x.zip
-            rm -f Xray-linux-s390x.zip
-          fi
-          rm -f geoip.dat geosite.dat
-          wget -q https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat
-          wget -q https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat
-          wget -q -O geoip_IR.dat https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geoip.dat
-          wget -q -O geosite_IR.dat https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geosite.dat
-          wget -q -O geoip_RU.dat https://github.com/runetfreedom/russia-v2ray-rules-dat/releases/latest/download/geoip.dat
-          wget -q -O geosite_RU.dat https://github.com/runetfreedom/russia-v2ray-rules-dat/releases/latest/download/geosite.dat
-          mv xray xray-linux-${{ matrix.platform }}
+          mkdir huzf
+          cp huzf-release huzf/huzf
+          cp huzf.service.debian huzf/
+          cp huzf.service.arch huzf/
+          cp huzf.service.rhel huzf/
+          cp huzf.sh huzf/
+          mkdir huzf/bin
+          cp VERSION huzf/VERSION
+          cp xray-version-list.json huzf/xray-version-list.json
+          for entry in \
+            "geoip.dat|https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat" \
+            "geosite.dat|https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat" \
+            "geoip_IR.dat|https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geoip.dat" \
+            "geosite_IR.dat|https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geosite.dat" \
+            "geoip_RU.dat|https://github.com/runetfreedom/russia-v2ray-rules-dat/releases/latest/download/geoip.dat" \
+            "geosite_RU.dat|https://github.com/runetfreedom/russia-v2ray-rules-dat/releases/latest/download/geosite.dat"; do
+            file_name="${entry%%|*}"
+            file_url="${entry#*|}"
+            curl -fLsS "$file_url" -o "huzf/bin/$file_name"
+          done
           cd ../..
 
       - name: Package
-        run: tar -zcvf x-ui-linux-${{ matrix.platform }}.tar.gz x-ui
+        run: tar -zcvf huzf-linux-${{ matrix.platform }}.tar.gz huzf
 
       - name: Upload files to Artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: x-ui-linux-${{ matrix.platform }}
-          path: ./x-ui-linux-${{ matrix.platform }}.tar.gz
+          name: huzf-linux-${{ matrix.platform }}
+          path: ./huzf-linux-${{ matrix.platform }}.tar.gz
 
       - name: Upload files to GH release
         uses: svenstaro/upload-release-action@v2
@@ -181,103 +152,53 @@ jobs:
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           tag: ${{ github.ref_name }}
-          file: x-ui-linux-${{ matrix.platform }}.tar.gz
-          asset_name: x-ui-linux-${{ matrix.platform }}.tar.gz
+          file: huzf-linux-${{ matrix.platform }}.tar.gz
+          asset_name: huzf-linux-${{ matrix.platform }}.tar.gz
           overwrite: true
-          prerelease: true
+          prerelease: false
 
-  # =================================
-  #  Windows Build
-  # =================================
   build-windows:
-    name: Build for Windows
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: analyze
+    runs-on: windows-latest
     permissions:
       contents: write
-    strategy:
-      matrix:
-        platform:
-          - amd64
-    runs-on: windows-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
-
-      - name: Setup Go
-        uses: actions/setup-go@v6
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-          check-latest: true
-
-      - name: Install MSYS2
-        uses: msys2/setup-msys2@v2
-        with:
-          msystem: MINGW64
-          update: true
-          install: >-
-            mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-sqlite3
-            mingw-w64-x86_64-pkg-config
-
-      - name: Build 3X-UI for Windows (CGO)
-        shell: msys2 {0}
-        run: |
-          export PATH="/c/hostedtoolcache/windows/go/$(ls /c/hostedtoolcache/windows/go | sort -V | tail -n1)/x64/bin:$PATH"
-
-          export CGO_ENABLED=1
-          export GOOS=windows
-          export GOARCH=amd64
-          export CC=x86_64-w64-mingw32-gcc
-
-          which go
-          go version
-          gcc --version
-
-          go build -ldflags "-w -s" -o xui-release.exe -v main.go
-
-      - name: Copy and download resources
+      - name: Validate version and build panel
         shell: pwsh
         run: |
-          mkdir x-ui
-          Copy-Item xui-release.exe x-ui\x-ui.exe
-          mkdir x-ui\bin
-          cd x-ui\bin
-
-          # Download Xray for Windows
-          $Xray_URL = "https://github.com/XTLS/Xray-core/releases/download/v26.4.25/"
-          Invoke-WebRequest -Uri "${Xray_URL}Xray-windows-64.zip" -OutFile "Xray-windows-64.zip"
-          Expand-Archive -Path "Xray-windows-64.zip" -DestinationPath .
-          Remove-Item "Xray-windows-64.zip"
-          Remove-Item geoip.dat, geosite.dat -ErrorAction SilentlyContinue
-          Invoke-WebRequest -Uri "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat" -OutFile "geoip.dat"
-          Invoke-WebRequest -Uri "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat" -OutFile "geosite.dat"
-          Invoke-WebRequest -Uri "https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geoip.dat" -OutFile "geoip_IR.dat"
-          Invoke-WebRequest -Uri "https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geosite.dat" -OutFile "geosite_IR.dat"
-          Invoke-WebRequest -Uri "https://github.com/runetfreedom/russia-v2ray-rules-dat/releases/latest/download/geoip.dat" -OutFile "geoip_RU.dat"
-          Invoke-WebRequest -Uri "https://github.com/runetfreedom/russia-v2ray-rules-dat/releases/latest/download/geosite.dat" -OutFile "geosite_RU.dat"
-          Rename-Item xray.exe xray-windows-amd64.exe
-          cd ..
-          Copy-Item -Path ..\windows_files\* -Destination . -Recurse
-          cd ..
-
-      - name: Package to Zip
+          if ($env:GITHUB_REF_NAME -notmatch '^v\d+\.\d+\.\d+$') { throw 'Release tag must be vX.Y.Z' }
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          Set-Content -Path VERSION -Value $version -NoNewline
+          Set-Content -Path config/version -Value $version -NoNewline
+          go build -trimpath -ldflags '-s -w' -o huzf.exe main.go
+      - name: Package Windows panel
         shell: pwsh
         run: |
-          Compress-Archive -Path .\x-ui -DestinationPath "x-ui-windows-amd64.zip"
-
-      - name: Upload files to Artifacts
-        uses: actions/upload-artifact@v7
-        with:
-          name: x-ui-windows-amd64
-          path: ./x-ui-windows-amd64.zip
-
-      - name: Upload files to GH release
+          New-Item -ItemType Directory -Force huzf | Out-Null
+          New-Item -ItemType Directory -Force huzf\bin | Out-Null
+          Copy-Item huzf.exe huzf\huzf.exe
+          Copy-Item VERSION huzf\VERSION
+          Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/Mr-huzhifei/huzf-Xray/main/xray-version-list.json' -OutFile huzf\xray-version-list.json
+          $manifest = Invoke-RestMethod -Uri 'https://raw.githubusercontent.com/Mr-huzhifei/huzf-Xray/main/xray-version-list.json'
+          $current = $manifest.versions | Where-Object { $_.current -eq $true } | Select-Object -First 1
+          if (-not $current) { $current = $manifest.versions | Select-Object -First 1 }
+          $xrayUrl = $current.assets.'windows-amd64'
+          if (-not $xrayUrl) { throw 'xray-version-list.json lacks windows-amd64 asset' }
+          Invoke-WebRequest -Uri $xrayUrl -OutFile huzf\bin\xray-windows-amd64.exe
+          Set-Content -Path huzf\bin\XRAY_VERSION -Value $current.version -NoNewline
+          Copy-Item -Path .\windows_files\* -Destination .\huzf -Recurse
+          Compress-Archive -Path .\huzf -DestinationPath huzf-windows-amd64.zip -Force
+      - name: Publish Windows panel archive
         uses: svenstaro/upload-release-action@v2
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           tag: ${{ github.ref_name }}
-          file: x-ui-windows-amd64.zip
-          asset_name: x-ui-windows-amd64.zip
+          file: huzf-windows-amd64.zip
+          asset_name: huzf-windows-amd64.zip
           overwrite: true
-          prerelease: true
+          prerelease: false

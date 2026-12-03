@@ -1,7 +1,7 @@
-# 3X-UI Development Guide
+# huzf Development Guide
 
 ## Project Overview
-3X-UI is a web-based control panel for managing Xray-core servers. It's a Go application using Gin web framework with embedded static assets and SQLite database. The panel manages VPN/proxy inbounds, monitors traffic, and provides Telegram bot integration.
+huzf is a web-based control panel for managing Xray-core servers. It's a Go application using Gin web framework with embedded static assets and SQLite database. The panel manages VPN/proxy inbounds, monitors traffic, and provides Telegram bot integration.
 
 ## Architecture
 
@@ -33,7 +33,7 @@
 
 ### Building & Running
 ```bash
-# Build (creates bin/3x-ui.exe)
+# Build (creates bin/huzf.exe)
 go run tasks.json → "go: build" task
 
 # Run with debug logging
@@ -122,7 +122,7 @@ Jobs registered in `web/web.go` during server initialization
 ## Deployment & Scripts
 
 ### Installation Script Pattern
-Both `install.sh` and `x-ui.sh` follow these patterns:
+Both `install.sh` and `huzf.sh` follow these patterns:
 - Multi-distro support via `$release` variable (ubuntu, debian, centos, arch, etc.)
 - Port detection with `is_port_in_use()` using ss/netstat/lsof
 - Systemd service management with distro-specific unit files (`.service.debian`, `.service.arch`, `.service.rhel`)
@@ -136,11 +136,11 @@ Multi-stage Dockerfile:
 - Binary: `/usr/local/x-ui/`
 - Database: `/etc/x-ui/x-ui.db`
 - Logs: `/var/log/x-ui/`
-- Service: `/etc/systemd/system/x-ui.service.*`
+- Service: `/etc/systemd/system/huzf.service` (legacy `x-ui` service is removed during upgrade)
 
 ## Testing & Debugging
 - Set `XUI_DEBUG=true` for detailed logging
-- Check Xray process: `x-ui.sh` script provides menu for status/logs
+- Check Xray process: `huzf.sh` script provides menu for status/logs
 - Database inspection: Direct SQLite access to x-ui.db
 - Traffic debugging: Check `3xipl.log` for IP limit tracking
 - Telegram bot: Logs show bot initialization and command handling

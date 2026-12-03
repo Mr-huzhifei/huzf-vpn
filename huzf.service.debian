@@ -1,14 +1,15 @@
 [Unit]
-Description=x-ui Service
+Description=huzf Service
 After=network.target
 Wants=network.target
 
 [Service]
-EnvironmentFile=-/etc/conf.d/x-ui
+EnvironmentFile=-/etc/default/huzf
 Environment="XRAY_VMESS_AEAD_FORCED=false"
+Environment="XRAY_BINARY_PATH=/usr/local/huzf/bin/xray"
 Type=simple
-WorkingDirectory=/usr/lib/x-ui/
-ExecStart=/usr/lib/x-ui/x-ui
+WorkingDirectory=/usr/local/huzf/
+ExecStart=/usr/local/huzf/huzf
 ExecReload=kill -USR1 $MAINPID
 Restart=on-failure
 RestartSec=5s

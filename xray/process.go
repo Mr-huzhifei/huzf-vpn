@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"syscall"
@@ -25,6 +26,29 @@ func GetBinaryName() string {
 
 // GetBinaryPath returns the full path to the Xray binary executable.
 func GetBinaryPath() string {
+	if path := os.Getenv("XRAY_BINARY_PATH"); path != "" {
+		return path
+	}
+	if runtime.GOOS == "linux" {
+		if _, err := os.Stat("/usr/local/huzf/bin/xray"); err == nil {
+			return "/usr/local/huzf/bin/xray"
+		}
+	}
+	if runtime.GOOS == "windows" {
+		windowsPath := filepath.Join("/usr/local/huzf/bin", "xray-windows-amd64.exe")
+		if _, err := os.Stat(windowsPath); err == nil {
+			return windowsPath
+		}
+		windowsPath = filepath.Join(config.GetBinFolderPath(), "xray-windows-amd64.exe")
+		if _, err := os.Stat(windowsPath); err == nil {
+			return windowsPath
+		}
+	}
+	if runtime.GOOS == "linux" {
+		if _, err := os.Stat("/usr/local/x-ui/bin/" + GetBinaryName()); err == nil {
+			return "/usr/local/x-ui/bin/" + GetBinaryName()
+		}
+	}
 	return config.GetBinFolderPath() + "/" + GetBinaryName()
 }
 
@@ -119,6 +143,18 @@ func NewTestProcess(xrayConfig *Config, configPath string) *Process {
 	return p
 }
 
+func versionFromMarker() string {
+	paths := []string{filepath.Join("/usr/local/huzf/bin", "XRAY_VERSION"), filepath.Join(config.GetBinFolderPath(), "XRAY_VERSION"), filepath.Join("/usr/local/x-ui/bin", "XRAY_VERSION"), "XRAY_VERSION"}
+	for _, path := range paths {
+		if data, err := os.ReadFile(path); err == nil {
+			if version := strings.TrimSpace(string(data)); version != "" {
+				return strings.TrimPrefix(version, "v")
+			}
+		}
+	}
+	return "Unknown"
+}
+
 type process struct {
 	cmd *exec.Cmd
 
@@ -137,7 +173,7 @@ type process struct {
 // newProcess creates a new internal process struct for Xray.
 func newProcess(config *Config) *process {
 	return &process{
-		version:   "Unknown",
+		version:   versionFromMarker(),
 		config:    config,
 		logWriter: NewLogWriter(),
 		startTime: time.Now(),
@@ -217,16 +253,20 @@ func (p *process) refreshAPIPort() {
 
 // refreshVersion updates the version string by running the Xray binary with -version.
 func (p *process) refreshVersion() {
+	if markerVersion := versionFromMarker(); markerVersion != "Unknown" {
+		p.version = markerVersion
+		return
+	}
 	cmd := exec.Command(GetBinaryPath(), "-version")
 	data, err := cmd.Output()
 	if err != nil {
-		p.version = "Unknown"
+		p.version = versionFromMarker()
 	} else {
 		datas := bytes.Split(data, []byte(" "))
 		if len(datas) <= 1 {
-			p.version = "Unknown"
+			p.version = versionFromMarker()
 		} else {
-			p.version = string(datas[1])
+			p.version = strings.TrimPrefix(string(datas[1]), "v")
 		}
 	}
 }

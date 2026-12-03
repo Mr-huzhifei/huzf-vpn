@@ -1,13 +1,11 @@
 package service
 
 import (
-	"archive/zip"
 	"bufio"
 	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
-	"io/fs"
 	"mime/multipart"
 	"net/http"
 	"os"
@@ -98,6 +96,17 @@ type Status struct {
 type Release struct {
 	TagName string `json:"tag_name"` // The tag name of the release
 }
+
+type xrayVersionManifest struct {
+	Versions []xrayVersionEntry `json:"versions"`
+}
+
+type xrayVersionEntry struct {
+	Version string            `json:"version"`
+	Assets  map[string]string `json:"assets"`
+}
+
+const xrayVersionManifestURL = "https://raw.githubusercontent.com/Mr-huzhifei/huzf-Xray/main/xray-version-list.json"
 
 // ServerService provides business logic for server monitoring and management.
 // It handles system status collection, IP detection, and application statistics.
@@ -518,63 +527,62 @@ func (s *ServerService) sampleCPUUtilization() (float64, error) {
 }
 
 func (s *ServerService) GetXrayVersions() ([]string, error) {
-	const (
-		XrayURL    = "https://api.github.com/repos/XTLS/Xray-core/releases"
-		bufferSize = 8192
-	)
-
-	resp, err := http.Get(XrayURL)
+	manifest, err := fetchXrayVersionManifest()
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
-
-	// Check HTTP status code - GitHub API returns object instead of array on error
-	if resp.StatusCode != http.StatusOK {
-		bodyBytes, _ := io.ReadAll(resp.Body)
-		var errorResponse struct {
-			Message string `json:"message"`
-		}
-		if json.Unmarshal(bodyBytes, &errorResponse) == nil && errorResponse.Message != "" {
-			return nil, fmt.Errorf("GitHub API error: %s", errorResponse.Message)
-		}
-		return nil, fmt.Errorf("GitHub API returned status %d: %s", resp.StatusCode, resp.Status)
-	}
-
-	buffer := bytes.NewBuffer(make([]byte, bufferSize))
-	buffer.Reset()
-	if _, err := buffer.ReadFrom(resp.Body); err != nil {
-		return nil, err
-	}
-
-	var releases []Release
-	if err := json.Unmarshal(buffer.Bytes(), &releases); err != nil {
-		return nil, err
-	}
-
-	var versions []string
-	for _, release := range releases {
-		tagVersion := strings.TrimPrefix(release.TagName, "v")
-		tagParts := strings.Split(tagVersion, ".")
-		if len(tagParts) != 3 {
-			continue
-		}
-
-		major, err1 := strconv.Atoi(tagParts[0])
-		minor, err2 := strconv.Atoi(tagParts[1])
-		patch, err3 := strconv.Atoi(tagParts[2])
-		if err1 != nil || err2 != nil || err3 != nil {
-			continue
-		}
-
-		if major > 26 || (major == 26 && minor > 3) || (major == 26 && minor == 3 && patch >= 10) {
-			versions = append(versions, release.TagName)
-		}
+	versions := make([]string, 0, len(manifest.Versions))
+	for _, entry := range manifest.Versions {
+		versions = append(versions, entry.Version)
 	}
 	return versions, nil
 }
 
+func fetchXrayVersionManifest() (*xrayVersionManifest, error) {
+	client := &http.Client{Timeout: 15 * time.Second}
+	resp, err := client.Get(xrayVersionManifestURL)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("Xray version manifest returned status %d: %s", resp.StatusCode, resp.Status)
+	}
+
+	var manifest xrayVersionManifest
+	if err := json.NewDecoder(resp.Body).Decode(&manifest); err != nil {
+		return nil, err
+	}
+	if len(manifest.Versions) == 0 {
+		return nil, fmt.Errorf("Xray version manifest contains no versions")
+	}
+	seen := make(map[string]struct{}, len(manifest.Versions))
+	for i := range manifest.Versions {
+		entry := &manifest.Versions[i]
+		entry.Version = normalizeVersionTag(entry.Version)
+		if _, ok := parseVersionParts(entry.Version); !ok {
+			return nil, fmt.Errorf("Xray version manifest has invalid version %q", entry.Version)
+		}
+		if _, exists := seen[entry.Version]; exists {
+			return nil, fmt.Errorf("Xray version manifest contains duplicate version %q", entry.Version)
+		}
+		seen[entry.Version] = struct{}{}
+		if len(entry.Assets) == 0 {
+			return nil, fmt.Errorf("Xray version %s has no assets", entry.Version)
+		}
+		for platform, assetURL := range entry.Assets {
+			if strings.TrimSpace(platform) == "" || !strings.HasPrefix(assetURL, "https://") {
+				return nil, fmt.Errorf("Xray version manifest contains invalid asset metadata for %s", entry.Version)
+			}
+		}
+	}
+	return &manifest, nil
+}
+
 func (s *ServerService) StopXrayService() error {
+	if !s.xrayService.IsXrayRunning() {
+		return nil
+	}
 	err := s.xrayService.StopXray()
 	if err != nil {
 		logger.Error("stop xray failed:", err)
@@ -592,120 +600,209 @@ func (s *ServerService) RestartXrayService() error {
 	return nil
 }
 
-func (s *ServerService) downloadXRay(version string) (string, error) {
-	osName := runtime.GOOS
+func xrayPlatformKey() string {
 	arch := runtime.GOARCH
-
-	switch osName {
-	case "darwin":
-		osName = "macos"
-	case "windows":
-		osName = "windows"
+	if runtime.GOOS == "linux" {
+		if machine, err := exec.Command("uname", "-m").Output(); err == nil {
+			switch strings.TrimSpace(string(machine)) {
+			case "armv5l":
+				arch = "armv5"
+			case "armv6l":
+				arch = "armv6"
+			case "armv7l":
+				arch = "armv7"
+			}
+		}
 	}
-
-	switch arch {
-	case "amd64":
-		arch = "64"
-	case "arm64":
-		arch = "arm64-v8a"
-	case "armv7":
-		arch = "arm32-v7a"
-	case "armv6":
-		arch = "arm32-v6"
-	case "armv5":
-		arch = "arm32-v5"
-	case "386":
-		arch = "32"
-	case "s390x":
-		arch = "s390x"
+	if runtime.GOOS == "windows" {
+		return "windows-" + arch
 	}
+	if arch == "arm" {
+		switch os.Getenv("GOARM") {
+		case "5":
+			arch = "armv5"
+		case "6":
+			arch = "armv6"
+		default:
+			arch = "armv7"
+		}
+	}
+	return runtime.GOOS + "-" + arch
+}
 
-	fileName := fmt.Sprintf("Xray-%s-%s.zip", osName, arch)
-	url := fmt.Sprintf("https://github.com/XTLS/Xray-core/releases/download/%s/%s", version, fileName)
-	resp, err := http.Get(url)
+func (s *ServerService) xrayAsset(version string) (string, error) {
+	manifest, err := fetchXrayVersionManifest()
 	if err != nil {
 		return "", err
 	}
-	defer resp.Body.Close()
-
-	os.Remove(fileName)
-	file, err := os.Create(fileName)
-	if err != nil {
-		return "", err
+	version = normalizeVersionTag(version)
+	for _, entry := range manifest.Versions {
+		if normalizeVersionTag(entry.Version) == version {
+			assetURL := entry.Assets[xrayPlatformKey()]
+			if assetURL == "" {
+				return "", fmt.Errorf("Xray version %s has no asset for %s", version, xrayPlatformKey())
+			}
+			return assetURL, nil
+		}
 	}
-	defer file.Close()
-
-	_, err = io.Copy(file, resp.Body)
-	if err != nil {
-		return "", err
-	}
-
-	return fileName, nil
+	return "", fmt.Errorf("Xray version %s is not in the published version list", version)
 }
 
 func (s *ServerService) UpdateXray(version string) error {
-	// 1. Stop xray before doing anything
-	if err := s.StopXrayService(); err != nil {
-		logger.Warning("failed to stop xray before update:", err)
-	}
-
-	// 2. Download the zip
-	zipFileName, err := s.downloadXRay(version)
+	manifest, err := fetchXrayVersionManifest()
 	if err != nil {
 		return err
 	}
-	defer os.Remove(zipFileName)
-
-	zipFile, err := os.Open(zipFileName)
-	if err != nil {
+	var selected *xrayVersionEntry
+	for i := range manifest.Versions {
+		if normalizeVersionTag(manifest.Versions[i].Version) == normalizeVersionTag(version) {
+			selected = &manifest.Versions[i]
+			break
+		}
+	}
+	if selected == nil {
+		return fmt.Errorf("Xray version %s is not in the published version list", version)
+	}
+	assetURL := selected.Assets[xrayPlatformKey()]
+	if assetURL == "" {
+		return fmt.Errorf("Xray version %s has no asset for %s", version, xrayPlatformKey())
+	}
+	binaryPath := os.Getenv("XRAY_BINARY_PATH")
+	if binaryPath == "" {
+		if runtime.GOOS == "windows" {
+			binaryPath = filepath.Join("/usr/local/huzf/bin", "xray-windows-amd64.exe")
+			if _, err := os.Stat(binaryPath); os.IsNotExist(err) {
+				binaryPath = filepath.Join(config.GetBinFolderPath(), "xray-windows-amd64.exe")
+			}
+		} else {
+			binaryPath = filepath.Join("/usr/local/huzf/bin", "xray")
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(binaryPath), 0755); err != nil {
 		return err
 	}
-	defer zipFile.Close()
-
-	stat, err := zipFile.Stat()
+	wasRunning := s.xrayService.IsXrayRunning()
+	if wasRunning {
+		if err := s.StopXrayService(); err != nil {
+			return fmt.Errorf("failed to stop Xray before update: %w", err)
+		}
+	}
+	client := &http.Client{Timeout: 2 * time.Minute}
+	resp, err := client.Get(assetURL)
 	if err != nil {
+		if wasRunning {
+			_ = s.xrayService.RestartXray(true)
+		}
 		return err
 	}
-	reader, err := zip.NewReader(zipFile, stat.Size())
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		if wasRunning {
+			_ = s.xrayService.RestartXray(true)
+		}
+		return fmt.Errorf("Xray asset download failed: %s", resp.Status)
+	}
+	tempPath := binaryPath + ".new"
+	tempFile, err := os.OpenFile(tempPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0755)
 	if err != nil {
+		if wasRunning {
+			_ = s.xrayService.RestartXray(true)
+		}
 		return err
 	}
-
-	// 3. Helper to extract files
-	copyZipFile := func(zipName string, fileName string) error {
-		zipFile, err := reader.Open(zipName)
-		if err != nil {
+	if _, err := io.Copy(tempFile, resp.Body); err != nil {
+		_ = tempFile.Close()
+		_ = os.Remove(tempPath)
+		if wasRunning {
+			_ = s.xrayService.RestartXray(true)
+		}
+		return err
+	}
+	if err := tempFile.Close(); err != nil {
+		_ = os.Remove(tempPath)
+		if wasRunning {
+			_ = s.xrayService.RestartXray(true)
+		}
+		return err
+	}
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(tempPath, 0755); err != nil {
+			_ = os.Remove(tempPath)
+			if wasRunning {
+				_ = s.xrayService.RestartXray(true)
+			}
 			return err
 		}
-		defer zipFile.Close()
-		os.MkdirAll(filepath.Dir(fileName), 0755)
-		os.Remove(fileName)
-		file, err := os.OpenFile(fileName, os.O_CREATE|os.O_RDWR|os.O_TRUNC, fs.ModePerm)
-		if err != nil {
-			return err
-		}
-		defer file.Close()
-		_, err = io.Copy(file, zipFile)
-		return err
 	}
-
-	// 4. Extract correct binary
+	backupPath := binaryPath + ".previous"
+	_ = os.Remove(backupPath)
 	if runtime.GOOS == "windows" {
-		targetBinary := filepath.Join("bin", "xray-windows-amd64.exe")
-		err = copyZipFile("xray.exe", targetBinary)
-	} else {
-		err = copyZipFile("xray", xray.GetBinaryPath())
+		if _, err := os.Stat(binaryPath); err == nil {
+			if err := os.Rename(binaryPath, backupPath); err != nil {
+				_ = os.Remove(tempPath)
+				if wasRunning {
+					_ = s.xrayService.RestartXray(true)
+				}
+				return err
+			}
+		}
+	} else if _, err := os.Stat(binaryPath); err == nil {
+		if err := os.Rename(binaryPath, backupPath); err != nil {
+			_ = os.Remove(tempPath)
+			if wasRunning {
+				_ = s.xrayService.RestartXray(true)
+			}
+			return err
+		}
 	}
-	if err != nil {
+	if err := os.Rename(tempPath, binaryPath); err != nil {
+		_ = os.Rename(backupPath, binaryPath)
+		_ = os.Remove(tempPath)
+		if wasRunning {
+			_ = s.xrayService.RestartXray(true)
+		}
 		return err
 	}
-
-	// 5. Restart xray
-	if err := s.xrayService.RestartXray(true); err != nil {
-		logger.Error("start xray failed:", err)
+	markerPath := filepath.Join(filepath.Dir(binaryPath), "XRAY_VERSION")
+	markerBackupPath := markerPath + ".previous"
+	oldMarker, markerErr := os.ReadFile(markerPath)
+	_ = os.Remove(markerBackupPath)
+	if markerErr == nil {
+		if err := os.WriteFile(markerBackupPath, oldMarker, 0644); err != nil {
+			_ = os.Remove(binaryPath)
+			_ = os.Rename(backupPath, binaryPath)
+			if wasRunning {
+				_ = s.xrayService.RestartXray(true)
+			}
+			return err
+		}
+	}
+	if err := os.WriteFile(markerPath, []byte(normalizeVersionTag(selected.Version)+"\n"), 0644); err != nil {
+		_ = os.Remove(binaryPath)
+		_ = os.Rename(backupPath, binaryPath)
+		if markerErr == nil {
+			_ = os.Rename(markerBackupPath, markerPath)
+		}
+		if wasRunning {
+			_ = s.xrayService.RestartXray(true)
+		}
 		return err
 	}
-
+	if wasRunning {
+		if err := s.xrayService.RestartXray(true); err != nil {
+			_ = os.Remove(binaryPath)
+			_ = os.Rename(backupPath, binaryPath)
+			if markerErr == nil {
+				_ = os.Rename(markerBackupPath, markerPath)
+			} else {
+				_ = os.Remove(markerPath)
+			}
+			_ = s.xrayService.RestartXray(true)
+			return err
+		}
+	}
+	_ = os.Remove(backupPath)
+	_ = os.Remove(markerBackupPath)
 	return nil
 }
 
@@ -741,12 +838,12 @@ func (s *ServerService) GetLogs(count string, level string, syslog string) []str
 		}
 
 		// Use hardcoded command with validated parameters
-		cmd := exec.Command("journalctl", "-u", "x-ui", "--no-pager", "-n", strconv.Itoa(countInt), "-p", level)
+		cmd := exec.Command("journalctl", "-u", "huzf", "--no-pager", "-n", strconv.Itoa(countInt), "-p", level)
 		var out bytes.Buffer
 		cmd.Stdout = &out
 		err = cmd.Run()
 		if err != nil {
-			return []string{"Failed to run journalctl command! Make sure systemd is available and x-ui service is registered."}
+			return []string{"Failed to run journalctl command! Make sure systemd is available and huzf service is registered."}
 		}
 		lines = strings.Split(out.String(), "\n")
 	} else {

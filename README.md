@@ -1,57 +1,49 @@
-[English](/README.md) | [فارسی](/README.fa_IR.md) | [العربية](/README.ar_EG.md) | [中文](/README.zh_CN.md) | [Español](/README.es_ES.md) | [Русский](/README.ru_RU.md)
+# huzf
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./media/3x-ui-dark.png">
-    <img alt="3x-ui" src="./media/3x-ui-light.png">
-  </picture>
-</p>
+A personal web-panel distribution for managing Xray-core. The login screen and visible panel branding use **huzf**. This repository contains the panel source code.
 
-[![Release](https://img.shields.io/github/v/release/mhsanaei/3x-ui.svg)](https://github.com/MHSanaei/3x-ui/releases)
-[![Build](https://img.shields.io/github/actions/workflow/status/mhsanaei/3x-ui/release.yml.svg)](https://github.com/MHSanaei/3x-ui/actions)
-[![GO Version](https://img.shields.io/github/go-mod/go-version/mhsanaei/3x-ui.svg)](#)
-[![Downloads](https://img.shields.io/github/downloads/mhsanaei/3x-ui/total.svg)](https://github.com/MHSanaei/3x-ui/releases/latest)
-[![License](https://img.shields.io/badge/license-GPL%20V3-blue.svg?longCache=true)](https://www.gnu.org/licenses/gpl-3.0.en.html)
-[![Go Reference](https://pkg.go.dev/badge/github.com/mhsanaei/3x-ui/v2.svg)](https://pkg.go.dev/github.com/mhsanaei/3x-ui/v2)
-[![Go Report Card](https://goreportcard.com/badge/github.com/mhsanaei/3x-ui/v2)](https://goreportcard.com/report/github.com/mhsanaei/3x-ui/v2)
+> Personal-use customization. Follow applicable laws and assess your deployment security before installation.
 
-**3X-UI** — advanced, open-source web-based control panel designed for managing Xray-core server. It offers a user-friendly interface for configuring and monitoring various VPN and proxy protocols.
+## Repositories and versions
 
-> [!IMPORTANT]
-> This project is only for personal usage, please do not use it for illegal purposes, and please do not use it in a production environment.
+- Author/maintainer: **huzf**.
+- Panel source: [`Mr-huzhifei/huzf-vpn`](https://github.com/Mr-huzhifei/huzf-vpn). The `main` branch contains source code.
+- Xray release assets: [`Mr-huzhifei/huzf-Xray`](https://github.com/Mr-huzhifei/huzf-Xray); its SemVer tags are independent from panel tags (both start at `v1.0.0`).
+- Panel version: `v1.0.0` (Semantic Versioning). Panel packages are built from `vX.Y.Z` tags; ordinary `main` commits do not publish a Release.
 
-As an enhanced fork of the original X-UI project, 3X-UI provides improved stability, broader protocol support, and additional features.
-
-## Quick Start
+## Install
 
 ```bash
-bash <(curl -Ls https://raw.githubusercontent.com/mhsanaei/3x-ui/master/install.sh)
+bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/main/install.sh)
 ```
 
-For full documentation, please visit the [project Wiki](https://github.com/MHSanaei/3x-ui/wiki).
+Back up your database and configuration before installing or upgrading.
 
-## A Special Thanks to
+## Docker
 
-- [alireza0](https://github.com/alireza0/)
+```bash
+git clone https://github.com/Mr-huzhifei/huzf-vpn.git
+cd huzf-vpn
+docker compose up -d
+```
 
-## Acknowledgment
+## Build from source
 
-- [Iran v2ray rules](https://github.com/chocolate4u/Iran-v2ray-rules) (License: **GPL-3.0**): _Enhanced v2ray/xray and v2ray/xray-clients routing rules with built-in Iranian domains and a focus on security and adblocking._
-- [Russia v2ray rules](https://github.com/runetfreedom/russia-v2ray-rules-dat) (License: **GPL-3.0**): _This repository contains automatically updated V2Ray routing rules based on data on blocked domains and addresses in Russia._
+Requires Go 1.26.2 (or compatible) and a CGO toolchain:
 
-## Support project
+```bash
+go test ./...
+go build -o huzf main.go
+```
 
-**If this project is helpful to you, you may wish to give it a**:star2:
+## Release process
 
-<a href="https://www.buymeacoffee.com/MHSanaei" target="_blank">
-<img src="./media/default-yellow.png" alt="Buy Me A Coffee" style="height: 70px !important;width: 277px !important;" >
-</a>
+Panel and Xray versions are independent:
 
-</br>
-<a href="https://nowpayments.io/donation/hsanaei" target="_blank" rel="noreferrer noopener">
-   <img src="./media/donation-button-black.svg" alt="Crypto donation button by NOWPayments">
-</a>
+- Panel: update `config/version`, root `VERSION`, and `version.json`; push a `vX.Y.Z` tag in `huzf-vpn` to build/publish panel-only packages.
+- Xray: update `xray-version-list.json` and assets, then push a separate `vX.Y.Z` tag in `huzf-Xray`.
+- Detailed steps and manifest schemas: [`docs/release-process.md`](./docs/release-process.md).
 
-## Stargazers over Time
+## Upstream and license
 
-[![Stargazers over time](https://starchart.cc/MHSanaei/3x-ui.svg?variant=adaptive)](https://starchart.cc/MHSanaei/3x-ui)
+This project is a personal customization of an upstream open-source panel. Preserve all upstream and third-party copyright and license notices. See [`LICENSE`](./LICENSE). The user-facing product and command name in this repository is **huzf**.

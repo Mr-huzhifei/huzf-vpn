@@ -1,0 +1,50 @@
+# Copy this file to .github/workflows/release.yml in Mr-huzhifei/huzf-Xray.
+# Tagging that repository with vX.Y.Z builds and publishes the Xray kernel independently
+# from the panel repository and panel version.
+# Template for the independent Xray repository. Copy to .github/workflows/release.yml there.
+name: Release Xray kernel
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goarch: amd64
+            asset: linux-amd64
+          - goarch: arm64
+            asset: linux-arm64
+          - goarch: arm
+            goarm: '7'
+            asset: linux-armv7
+          - goarch: arm
+            goarm: '6'
+            asset: linux-armv6
+          - goarch: arm
+            goarm: '5'
+            asset: linux-armv5
+          - goarch: 386
+            asset: linux-386
+          - goarch: s390x
+            asset: linux-s390x
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+      - name: Build Xray binary
+        shell: bash
+        run: |
+          export CGO_ENABLED=0 GOOS=linux GOARCH='${{ matrix.goarch }}'
+          if [ -n '${{ matrix.goarm }}' ]; then export GOARM='${{ matrix.goarm }}'; fi
+          go build -trimpath -ldflags='-s -w' -o 'xray-${{ matrix.asset }}' .
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: xray-${{ matrix.asset }}
+          generate_release_notes: true

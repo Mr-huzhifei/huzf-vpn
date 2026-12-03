@@ -1,57 +1,52 @@
-[English](/README.md) | [فارسی](/README.fa_IR.md) | [العربية](/README.ar_EG.md) | [中文](/README.zh_CN.md) | [Español](/README.es_ES.md) | [Русский](/README.ru_RU.md)
+# huzf
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./media/3x-ui-dark.png">
-    <img alt="3x-ui" src="./media/3x-ui-light.png">
-  </picture>
-</p>
+基于 Xray-core 的 Web 管理面板个人定制版。本仓库维护面板源码，登录界面及面板显示名为 **huzf**。
 
-[![Release](https://img.shields.io/github/v/release/mhsanaei/3x-ui.svg)](https://github.com/MHSanaei/3x-ui/releases)
-[![Build](https://img.shields.io/github/actions/workflow/status/mhsanaei/3x-ui/release.yml.svg)](https://github.com/MHSanaei/3x-ui/actions)
-[![GO Version](https://img.shields.io/github/go-mod/go-version/mhsanaei/3x-ui.svg)](#)
-[![Downloads](https://img.shields.io/github/downloads/mhsanaei/3x-ui/total.svg)](https://github.com/MHSanaei/3x-ui/releases/latest)
-[![License](https://img.shields.io/badge/license-GPL%20V3-blue.svg?longCache=true)](https://www.gnu.org/licenses/gpl-3.0.en.html)
-[![Go Reference](https://pkg.go.dev/badge/github.com/mhsanaei/3x-ui/v2.svg)](https://pkg.go.dev/github.com/mhsanaei/3x-ui/v2)
-[![Go Report Card](https://goreportcard.com/badge/github.com/mhsanaei/3x-ui/v2)](https://goreportcard.com/report/github.com/mhsanaei/3x-ui/v2)
+> 个人定制分支。请遵守所在地法律法规，并在部署前自行评估安全性。
 
-**3X-UI** — 一个基于网页的高级开源控制面板，专为管理 Xray-core 服务器而设计。它提供了用户友好的界面，用于配置和监控各种 VPN 和代理协议。
+## 仓库与版本
 
-> [!IMPORTANT]
-> 本项目仅用于个人使用和通信，请勿将其用于非法目的，请勿在生产环境中使用。
+- 作者/维护者：**huzf**。
+- 面板源码仓库：[`Mr-huzhifei/huzf-vpn`](https://github.com/Mr-huzhifei/huzf-vpn)，`main` 是源码分支。
+- Xray 发行资源仓库：[`Mr-huzhifei/huzf-Xray`](https://github.com/Mr-huzhifei/huzf-Xray)，资源以 `v1.0` Release 发布。
+- 面板当前版本：`v1.0.0`，遵循 SemVer。面板打包发布由 `vX.Y.Z` tag 触发，不以普通 `main` 提交发布 Release。
 
-作为原始 X-UI 项目的增强版本，3X-UI 提供了更好的稳定性、更广泛的协议支持和额外的功能。
+## 安装
 
-## 快速开始
-
-```
-bash <(curl -Ls https://raw.githubusercontent.com/mhsanaei/3x-ui/master/install.sh)
+```bash
+bash <(curl -Ls https://raw.githubusercontent.com/Mr-huzhifei/huzf-vpn/main/install.sh)
 ```
 
-完整文档请参阅 [项目Wiki](https://github.com/MHSanaei/3x-ui/wiki)。
+安装或升级前，请备份数据库和配置文件。
 
-## 特别感谢
+## Docker
 
-- [alireza0](https://github.com/alireza0/)
+```bash
+git clone https://github.com/Mr-huzhifei/huzf-vpn.git
+cd huzf-vpn
+docker compose up -d
+```
 
-## 致谢
+## 从源码构建
 
-- [Iran v2ray rules](https://github.com/chocolate4u/Iran-v2ray-rules) (许可证: **GPL-3.0**): _增强的 v2ray/xray 和 v2ray/xray-clients 路由规则，内置伊朗域名，专注于安全性和广告拦截。_
-- [Russia v2ray rules](https://github.com/runetfreedom/russia-v2ray-rules-dat) (许可证: **GPL-3.0**): _此仓库包含基于俄罗斯被阻止域名和地址数据自动更新的 V2Ray 路由规则。_
+需要 Go 1.26.2 或兼容版本及 CGO 构建工具链：
 
-## 支持项目
+```bash
+go test ./...
+go build -o huzf main.go
+```
 
-**如果这个项目对您有帮助，您可以给它一个**:star2:
+## 发布流程
 
-<a href="https://www.buymeacoffee.com/MHSanaei" target="_blank">
-<img src="./media/default-yellow.png" alt="Buy Me A Coffee" style="height: 70px !important;width: 277px !important;" >
-</a>
+面板与 Xray 内核版本独立：
 
-</br>
-<a href="https://nowpayments.io/donation/hsanaei" target="_blank" rel="noreferrer noopener">
-   <img src="./media/donation-button-black.svg" alt="Crypto donation button by NOWPayments">
-</a>
+1. 面板：将 `config/version` 与 `VERSION` 更新为相同版本，更新 `version.json` 的版本和各平台 Release 下载地址。
+2. 在 `main` 分支测试后，向 `huzf-vpn` 推送 `vX.Y.Z` tag，GitHub Actions 打包并发布面板。
+3. 内核：在 `huzf-Xray` 更新 `xray-version-list.json`，为各平台上传内核二进制并将所选版本标记为 `current: true`。
+4. 向 `huzf-Xray` 单独推送 `vX.Y.Z` tag 发布内核；此操作不更改面板版本。
 
-## 随时间变化的星标数
+详细流程见 [`docs/release-process.md`](./docs/release-process.md)。
 
-[![Stargazers over time](https://starchart.cc/MHSanaei/3x-ui.svg?variant=adaptive)](https://starchart.cc/MHSanaei/3x-ui)
+## 上游与许可
+
+本项目基于上游开源项目定制，保留上游及第三方组件的版权和许可要求，详见 [`LICENSE`](./LICENSE)。本仓库的界面与命令名称统一为 **huzf**。
