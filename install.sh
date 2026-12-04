@@ -972,16 +972,13 @@ install_huzf() {
 
     # Etckeeper compatibility
     if [ -d "/etc/.git" ]; then
-        if [ -f "/etc/.gitignore" ]; then
-            if ! grep -q "x-ui/x-ui.db" "/etc/.gitignore"; then
-                echo "" >> "/etc/.gitignore"
-                echo "x-ui/x-ui.db" >> "/etc/.gitignore"
-                echo -e "${green}Added huzf.db to /etc/.gitignore for etckeeper${plain}"
+        touch "/etc/.gitignore"
+        for db_file in "x-ui/x-ui.db" "x-ui/huzf.db"; do
+            if ! grep -Fqx "$db_file" "/etc/.gitignore"; then
+                echo "$db_file" >> "/etc/.gitignore"
+                echo -e "${green}Added $db_file to /etc/.gitignore for etckeeper${plain}"
             fi
-        else
-            echo "x-ui/x-ui.db" > "/etc/.gitignore"
-            echo -e "${green}Created /etc/.gitignore and added huzf.db for etckeeper${plain}"
-        fi
+        done
     fi
 
     if [[ $release == "alpine" ]]; then

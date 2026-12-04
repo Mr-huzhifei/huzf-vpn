@@ -106,9 +106,9 @@ func GetDBFolderPath() string {
 	return "/etc/x-ui"
 }
 
-// GetDBPath returns the full path to the database file, retaining the legacy filename where present.
+// GetDBPath returns the full path to the huzf database file.
 func GetDBPath() string {
-	return filepath.Join(GetDBFolderPath(), "x-ui.db")
+	return filepath.Join(GetDBFolderPath(), "huzf.db")
 }
 
 // GetLogFolder returns the path to the log folder based on environment variables or platform defaults.

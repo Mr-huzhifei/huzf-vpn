@@ -5,11 +5,13 @@ package database
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"log"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 
 	"github.com/mhsanaei/3x-ui/v2/config"
@@ -120,11 +122,80 @@ func isTableEmpty(tableName string) (bool, error) {
 	return count == 0, err
 }
 
+// migrateLegacyDB copies the legacy x-ui.db into huzf.db without removing the source.
+// VACUUM INTO creates a consistent SQLite snapshot, including committed WAL content.
+func migrateLegacyDB(dbPath string) error {
+	if filepath.Base(dbPath) != "huzf.db" {
+		return nil
+	}
+
+	if _, err := os.Stat(dbPath); err == nil {
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+
+	legacyPath := filepath.Join(filepath.Dir(dbPath), "x-ui.db")
+	if _, err := os.Stat(legacyPath); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+
+	tempFile, err := os.CreateTemp(filepath.Dir(dbPath), ".huzf-db-migration-*.db")
+	if err != nil {
+		return fmt.Errorf("create temporary database migration file: %w", err)
+	}
+	tempPath := tempFile.Name()
+	if err := tempFile.Close(); err != nil {
+		_ = os.Remove(tempPath)
+		return fmt.Errorf("close temporary database migration file: %w", err)
+	}
+	if err := os.Remove(tempPath); err != nil {
+		return fmt.Errorf("prepare temporary database migration file: %w", err)
+	}
+	defer os.Remove(tempPath)
+
+	legacyDB, err := gorm.Open(sqlite.Open(legacyPath), &gorm.Config{Logger: logger.Discard})
+	if err != nil {
+		return fmt.Errorf("open legacy database %q: %w", legacyPath, err)
+	}
+	sqlDB, err := legacyDB.DB()
+	if err != nil {
+		return err
+	}
+	// SQLite parameters are supported by VACUUM INTO; this avoids interpolating a path into SQL.
+	if err := legacyDB.Exec("VACUUM INTO ?", tempPath).Error; err != nil {
+		_ = sqlDB.Close()
+		return fmt.Errorf("copy legacy database to new filename: %w", err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		return fmt.Errorf("close legacy database after copy: %w", err)
+	}
+
+	if err := ValidateSQLiteDB(tempPath); err != nil {
+		return fmt.Errorf("validate copied database: %w", err)
+	}
+	// Linking is atomic and refuses to overwrite a target created concurrently.
+	if err := os.Link(tempPath, dbPath); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return nil
+		}
+		return fmt.Errorf("install migrated database: %w", err)
+	}
+	log.Printf("Migrated database from %s to %s; legacy database retained", legacyPath, dbPath)
+	return nil
+}
+
 // InitDB sets up the database connection, migrates models, and runs seeders.
 func InitDB(dbPath string) error {
 	dir := path.Dir(dbPath)
 	err := os.MkdirAll(dir, fs.ModePerm)
 	if err != nil {
+		return err
+	}
+	if err := migrateLegacyDB(dbPath); err != nil {
 		return err
 	}
 
