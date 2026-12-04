@@ -1193,7 +1193,7 @@
       },
       async refreshCurrentPanelVersion() {
         try {
-          const response = await fetch('VERSION', { cache: 'no-store' });
+          const response = await fetch(basePath + 'VERSION', { cache: 'no-store' });
           if (response.ok) {
             const currentVersion = this.normalizeVersionTag(await response.text());
             if (/^\d+\.\d+\.\d+$/.test(currentVersion)) panelUpdateModal.info.currentVersion = currentVersion;

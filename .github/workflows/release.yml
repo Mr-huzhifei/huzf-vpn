@@ -183,8 +183,8 @@ jobs:
           New-Item -ItemType Directory -Force huzf\bin | Out-Null
           Copy-Item huzf.exe huzf\huzf.exe
           Copy-Item VERSION huzf\VERSION
-          Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/Mr-huzhifei/huzf-Xray/main/xray-version-list.json' -OutFile huzf\xray-version-list.json
-          $manifest = Invoke-RestMethod -Uri 'https://raw.githubusercontent.com/Mr-huzhifei/huzf-Xray/main/xray-version-list.json'
+          Copy-Item xray-version-list.json huzf\xray-version-list.json
+          $manifest = Get-Content -Raw xray-version-list.json | ConvertFrom-Json
           $current = $manifest.versions | Where-Object { $_.current -eq $true } | Select-Object -First 1
           if (-not $current) { $current = $manifest.versions | Select-Object -First 1 }
           $xrayUrl = $current.assets.'windows-amd64'

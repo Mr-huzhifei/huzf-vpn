@@ -16,7 +16,11 @@ case "$TARGET_ARCH:$TARGET_VARIANT" in
 esac
 
 mkdir -p build/bin /usr/local/huzf/bin
-curl -fsSL https://raw.githubusercontent.com/Mr-huzhifei/huzf-Xray/main/xray-version-list.json -o /tmp/xray-version-list.json
+if [ -f xray-version-list.json ]; then
+    cp xray-version-list.json /tmp/xray-version-list.json
+else
+    curl -fsSL https://raw.githubusercontent.com/Mr-huzhifei/huzf-Xray/main/xray-version-list.json -o /tmp/xray-version-list.json
+fi
 VERSION=$(jq -er '.versions | map(select(.current == true))[0].version // .versions[0].version' /tmp/xray-version-list.json)
 URL=$(jq -er --arg version "$VERSION" --arg platform "$KEY" '.versions[] | select(.version == $version) | .assets[$platform]' /tmp/xray-version-list.json)
 curl -fLsS "$URL" -o /usr/local/huzf/bin/xray
