@@ -173,7 +173,7 @@
                   <template v-if="panelUpdateModal.info.updateAvailable" #extra>
                     <a-tooltip :overlay-class-name="themeSwitcher.currentTheme"
                       :title='`更新面板: ${formatVersionTag(panelUpdateModal.info.latestVersion)}`'>
-                      <a-tag color="orange" style="cursor:pointer;margin:0" @click="updatePanel">
+                      <a-tag color="orange" style="cursor:pointer;margin:0" @click="openPanelUpdate">
                         <a-icon type="cloud-download"></a-icon>
                         <span>[[ formatVersionTag(panelUpdateModal.info.latestVersion) ]] 更新面板</span>
                       </a-tag>

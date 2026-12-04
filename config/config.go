@@ -1,4 +1,4 @@
-// Package config provides configuration management utilities for the 3x-ui panel,
+// Package config provides configuration management utilities for the huzf panel,
 // including version information, logging levels, database paths, and environment variable handling.
 package config
 
@@ -41,12 +41,12 @@ const (
 	Error   LogLevel = "error"
 )
 
-// GetVersion returns the version string of the 3x-ui application.
+// GetVersion returns the version string of the huzf application.
 func GetVersion() string {
 	return runtimeVersion()
 }
 
-// GetName returns the name of the 3x-ui application.
+// GetName returns the name of the huzf application.
 func GetName() string {
 	return "huzf"
 }
