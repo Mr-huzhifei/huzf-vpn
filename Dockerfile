@@ -59,6 +59,7 @@ RUN chmod +x \
 ENV XUI_ENABLE_FAIL2BAN="true"
 ENV XRAY_BINARY_PATH="/usr/local/huzf/bin/xray"
 ENV XUI_BIN_FOLDER="/app/bin"
+ENV XRAY_LOCATION_ASSET="/app/bin"
 ENV XUI_DB_FOLDER="/etc/x-ui"
 EXPOSE 2053
 VOLUME [ "/etc/x-ui" ]
