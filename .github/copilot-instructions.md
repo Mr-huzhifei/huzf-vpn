@@ -51,7 +51,7 @@ The main.go accepts flags for admin tasks:
 - Use these by running the binary directly, not via web interface
 
 ### Database Management
-- DB path: Configured via `config.GetDBPath()`, typically `/etc/x-ui/x-ui.db`
+- DB path: Configured via `config.GetDBPath()`, typically `/etc/x-ui/huzf.db`
 - Models: Located in `database/model/model.go` - Auto-migrated on startup
 - Seeders: Use `HistoryOfSeeders` to prevent re-running migrations
 - Default credentials: admin/admin (hashed with bcrypt)
@@ -134,14 +134,14 @@ Multi-stage Dockerfile:
 
 ### Key File Locations (Production)
 - Binary: `/usr/local/x-ui/`
-- Database: `/etc/x-ui/x-ui.db`
+- Database: `/etc/x-ui/huzf.db`
 - Logs: `/var/log/x-ui/`
 - Service: `/etc/systemd/system/huzf.service` (legacy `x-ui` service is removed during upgrade)
 
 ## Testing & Debugging
 - Set `XUI_DEBUG=true` for detailed logging
 - Check Xray process: `huzf.sh` script provides menu for status/logs
-- Database inspection: Direct SQLite access to x-ui.db
+- Database inspection: Direct SQLite access to huzf.db; older x-ui.db files are retained after migration
 - Traffic debugging: Check `3xipl.log` for IP limit tracking
 - Telegram bot: Logs show bot initialization and command handling
 
