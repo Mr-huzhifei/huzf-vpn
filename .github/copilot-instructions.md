@@ -88,7 +88,7 @@ func (a *InboundController) getInbounds(c *gin.Context) {
 
 ### Configuration Management
 - Environment vars: `XUI_DEBUG`, `XUI_LOG_LEVEL`, `XUI_MAIN_FOLDER`
-- Config embedded files: `config/version`, `config/name`
+- Config embedded files: `config/version`
 - Use `config.GetLogLevel()`, `config.GetDBPath()` helpers
 
 ### Internationalization
