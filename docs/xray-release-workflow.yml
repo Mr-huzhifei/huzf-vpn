@@ -1,0 +1,61 @@
+name: Release Xray kernel
+
+# The panel reads its kernel list from this repository. Push a vX.Y.Z tag here to
+# publish the binaries named in xray-version-list.json. This repository version is
+# independent from the panel version.
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate release tag
+        run: |
+          if ! [[ "${GITHUB_REF_NAME}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Release tag must be vX.Y.Z" >&2
+            exit 1
+          fi
+          if ! grep -q "\"version\": \"${GITHUB_REF_NAME}\"" xray-version-list.json; then
+            echo "xray-version-list.json has no entry for ${GITHUB_REF_NAME}" >&2
+            exit 1
+          fi
+
+      - name: Download and repack kernel binaries
+        env:
+          UPSTREAM_TAG: v26.4.25
+        run: |
+          set -eu
+          mkdir -p dist
+          while IFS='|' read -r upstream binary outname; do
+            echo "::group::${outname}"
+            curl -fsSL -o kernel.zip "https://github.com/XTLS/Xray-core/releases/download/${UPSTREAM_TAG}/${upstream}"
+            unzip -o kernel.zip "${binary}"
+            mv "${binary}" "dist/${outname}"
+            chmod 755 "dist/${outname}"
+            echo "::endgroup::"
+          done <<'ASSETS'
+          Xray-linux-64.zip|xray|xray-linux-amd64
+          Xray-linux-arm64-v8a.zip|xray|xray-linux-arm64
+          Xray-linux-arm32-v7a.zip|xray|xray-linux-armv7
+          Xray-linux-arm32-v6.zip|xray|xray-linux-armv6
+          Xray-linux-arm32-v5.zip|xray|xray-linux-armv5
+          Xray-linux-32.zip|xray|xray-linux-386
+          Xray-linux-s390x.zip|xray|xray-linux-s390x
+          Xray-windows-64.zip|xray.exe|xray-windows-amd64.exe
+          ASSETS
+          ls -l dist
+
+      - name: Publish release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
